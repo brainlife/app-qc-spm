@@ -1,0 +1,20 @@
+#!/bin/bash
+#PBS -l nodes=1:ppn=2,vmem=16gb,walltime=6:00:00
+#PBS -N app-qc-spm
+
+# brainlife.io runs this in the task directory, next to config.json.
+# SPM12 r7771 standalone (MATLAB Runtime) runs the authors' batches; FSL's Python draws the QC.
+set -e
+
+SPM_IMAGE=docker://spmcentral/spm@sha256:46e4df84f8b5bd7698fda250e96504719db27f0c117c702e62817f8558327522
+PY_IMAGE=docker://brainlife/fsl:6.0.7.22
+APP=$(cd "$(dirname "$0")" && pwd)
+
+py() { singularity exec -e "$PY_IMAGE" bash -c 'MPLBACKEND=Agg $FSLDIR/bin/python "$@"' _ "$APP/qc.py" "$@"; }
+spm() { (cd work && singularity exec -e "$SPM_IMAGE" /opt/spm12/spm12 script "$APP/$1"); }
+
+py prepare
+spm spm_preproc.m
+py confounds
+spm spm_glm.m
+py report
